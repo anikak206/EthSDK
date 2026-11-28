@@ -20,6 +20,16 @@ option(ETHSDK_ENABLE_SANITIZERS "Build with ASan + UBSan" OFF)
 option(ETHSDK_INJECT_BUGS "Compile the five deliberate customer bugs (Part 4)" OFF)
 
 if(ETHSDK_ENABLE_SANITIZERS)
+    include(CheckCSourceCompiles)
+    set(CMAKE_REQUIRED_FLAGS "-fsanitize=address,undefined")
+    check_c_source_compiles("int main(void) { return 0; }"
+                            ETHSDK_SANITIZERS_AVAILABLE)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(NOT ETHSDK_SANITIZERS_AVAILABLE)
+        message(FATAL_ERROR
+            "ASan/UBSan runtimes are unavailable in this toolchain. "
+            "Use a Linux GCC/Clang toolchain (or the CI job) for sanitizer runs.")
+    endif()
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address,undefined)
 endif()

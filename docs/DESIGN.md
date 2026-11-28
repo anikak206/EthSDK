@@ -13,3 +13,101 @@ choice was made so every file can be defended in an interview.
   no system package and behave identically in CI and locally.
 - **Separate build trees** (`build`, `build-san`, `build-buggy`): sanitizer and
   bug-injection builds never contaminate the normal build.
+
+## Part 1: simulated silicon (M1)
+
+### `include/hw_regs.h` + `src/silicon/regs.c`
+
+A flat, 16-entry array of 32-bit registers is the closest userspace analogue of
+a BAR0 MMIO window. Every register has a named byte offset and a named mask, so
+a register dump can be decoded without magic numbers. The accessors take
+`volatile uint32_t *`: without `volatile`, the compiler could legally cache a
+status read or delete a doorbell write, which is exactly the class of bug seen
+in real driver bring-up. `ethsim_field_get/set` are written with a shift loop
+instead of `__builtin_ctz` so the code stays C11 and compiler-agnostic.
+
+STATUS is intentionally *computed* on read (link state, ring idle, IRQ pending)
+because real hardware status registers also reflect live state rather than a
+value the driver wrote.
+
+### `include/hw_ring.h` + `src/silicon/ring.c`
+
+Descriptors are four 32-bit words (`addr`, `len`, `ctrl`, `status`) - a common
+shape for NIC rings. Ownership is explicit: `OWN=1` means the device owns the
+slot, `OWN=0` means the host does. TX therefore goes host -> device -> host, and
+RX goes device -> host -> device (re-arm).
+
+Head/tail wrap with `index & (size - 1)`, which is why sizes must be powers of
+two. The full-ring condition is subtle: `head == tail` is empty *only* when the
+descriptor at that index is host-owned; if it is device-owned the ring is full.
+That distinction is covered by `test_tx_full_and_wraparound` and is also one of
+the deliberate bugs in Part 4.
+
+Buffer addresses are offsets into a contiguous simulated DMA pool rather than
+real pointers. This makes descriptor dumps readable (`addr = index * buf_size`)
+and keeps all memory accesses inside the device object, which keeps ASan happy.
+
+### `src/silicon/intr.c`
+
+The interrupt controller has three layers: an event latch (ICR), a mask (IMR),
+and a coalescer. Events accumulate in `armed_mask`/`armed_events` until either
+the packet threshold or the microsecond timer expires; only then is ICR set.
+This models the interrupt-moderation knobs a customer actually tunes, and it
+gives Part 5 something meaningful to benchmark. ICR is write-one-to-clear, so
+the SDK handler must acknowledge exactly the bits it serviced - forgetting to
+do so is another Part 4 case.
+
+### `include/hw_phy.h` + `src/silicon/phy.c`
+
+MDIO is modelled as one command register (register address, PHY address, write
+data, read/write command, busy bit). The bus transaction completes when the
+register is read back, which keeps the API synchronous and testable. BMCR/BMSR
+follow the spirit of IEEE 802.3 clause 22. The *advertisement* encoding is
+deliberately simplified (`ETH_ADV_10/100/1000`, `ETH_ADV_DUPLEX`) so autoneg
+resolution is deterministic in tests instead of depending on clause-28 bit
+combinations. Link up/down drives the `LINK_DETECT -> AUTONEG -> LINK_UP` state
+machine and raises `ETH_IRQ_LINK_CHG`.
+
+### `include/hw_offload.h` + `src/silicon/offload.c`
+
+Checksums use RFC 1071 one's-complement accumulation. Network-order reads and
+writes are centralised in `ethsim_read_be16/32` and `ethsim_write_be16/32`;
+this is both good practice and the seam used by the endianness bug in Part 4.
+IPv4 header checksum zeroes its own field before summing. L4 checksums include
+the 12-byte IPv4 pseudo-header (src/dst, protocol, length).
+
+VLAN insert/strip operates at Ethernet offset 12: a 4-byte 802.1Q tag is
+inserted before the original EtherType, and stripping reverses it. Length
+checks against `max_len` model an MTU check and create the length-mismatch bug
+case later.
+
+RSS uses FNV-1a over the L3/L4 flow tuple (source/destination IP plus ports)
+and maps the hash onto 1-4 queues with a modulo. It is intentionally simple but
+has the right property: one TCP flow always lands on one queue, while different
+flows spread across queues.
+
+### `src/silicon/device.c`
+
+This file wires the pieces together: MMIO writes have side effects (RESET, TX
+doorbell, RX buffer post, MDIO transaction, IRQ configuration), TX completion
+applies offloads and optionally loops frames back into the RX ring, and RX
+injection updates per-queue statistics and raises interrupts. Keeping side
+effects in one decode switch means a register dump and a debugger breakpoint on
+`ethsim_mmio_write` are enough to explain almost any device behaviour.
+
+### Tests (`tests/test_*.c`)
+
+One binary per module, so a failure names the subsystem immediately. Tests
+cover bit fields, volatile accessors, descriptor ownership and wraparound,
+interrupt masking/coalescing/timer expiry, PHY state transitions, checksum
+vectors, VLAN round-trips, RSS determinism, and device-level loopback with
+offloads. Unit tests never sleep and never need real time: `ethsim_tick` takes
+an explicit timestamp, making coalescing deterministic.
+
+### Known environment limitation
+
+The local development machine has MinGW-W64 GCC, whose distribution does not
+ship `libasan`/`libubsan`; CMake reports this explicitly instead of producing a
+broken binary. The `.github/workflows/ci.yml` jobs run the same tests on
+`ubuntu-latest` with ASan+UBSan and valgrind, which is the platform the project
+targets.
