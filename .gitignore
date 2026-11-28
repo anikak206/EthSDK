@@ -1,0 +1,17 @@
+# Local build outputs (CMake + Makefile wrapper)
+build/
+build-*/
+*.o
+*.a
+*.exe
+*.gcda
+*.gcno
+*.gcov
+*.pcap
+*.out
+
+# Python / editor artefacts
+__pycache__/
+*.pyc
+.vscode/
+.idea/
