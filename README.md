@@ -4,8 +4,9 @@ A miniature Ethernet NIC SDK written in C11: simulated silicon, a customer-facin
 SDK, network tooling, and a Field Application Engineer-style debugging layer.
 No hardware is required; everything runs in userspace.
 
-> Status: building milestone-by-milestone. Part 1 (silicon simulator) is the
-> first complete module. See `docs/DESIGN.md` for design rationale.
+> Status: Parts 1–2 complete (silicon simulator + public SDK, sample apps and
+> bindings). See `docs/DESIGN.md` for design rationale and
+> `docs/INTEGRATION_GUIDE.md` for the customer-facing API.
 
 ## Quickstart
 
@@ -13,6 +14,16 @@ No hardware is required; everything runs in userspace.
 make test          # normal build + unit tests
 make san           # ASan + UBSan build + unit tests
 make valgrind      # memcheck (Linux, valgrind required)
+```
+
+Run the two sample apps and the bindings:
+
+```sh
+./build/eth_l2_echo_poll --frames 8 --size 128
+./build/eth_irq_counter --frames 6 --coalesce-pkts 2 --coalesce-us 1000
+cmake --build build --target ethsdk_shared
+python bindings/python/ethsdk_ctypes.py
+cmake --build build --target cpp_raii_demo && ./build/cpp_raii_demo
 ```
 
 The facade above wraps CMake directly:

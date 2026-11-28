@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(EthSDK-Lab
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "EthSDK-Lab: a miniature Ethernet NIC SDK and FAE debugging playground"
     LANGUAGES C)
 
@@ -16,6 +16,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 add_compile_options(-Wall -Wextra -Werror)
 
 option(ETHSDK_BUILD_TESTS "Build the Unity unit tests" ON)
+option(ETHSDK_BUILD_CPP_DEMO "Build the single C++ RAII demo" ON)
 option(ETHSDK_ENABLE_SANITIZERS "Build with ASan + UBSan" OFF)
 option(ETHSDK_INJECT_BUGS "Compile the five deliberate customer bugs (Part 4)" OFF)
 
@@ -50,6 +51,29 @@ add_library(ethsim STATIC
     src/silicon/offload.c
     src/silicon/device.c)
 target_include_directories(ethsim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+# ethsim is also linked into the shared SDK library: it must be PIC.
+set_target_properties(ethsim PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# ---------------------------------------------------------------------------
+# Part 2: the customer SDK. Static for apps/tests, shared for ctypes.
+# ---------------------------------------------------------------------------
+add_library(ethsdk STATIC src/sdk/sdk.c)
+target_link_libraries(ethsdk PUBLIC ethsim)
+set_target_properties(ethsdk PROPERTIES OUTPUT_NAME ethsdk_static)
+
+add_library(ethsdk_shared SHARED src/sdk/sdk.c)
+target_link_libraries(ethsdk_shared PRIVATE ethsim)
+target_compile_definitions(ethsdk_shared PRIVATE ETHSDK_BUILD_SHARED=1)
+set_target_properties(ethsdk_shared PROPERTIES OUTPUT_NAME ethsdk)
+
+# ---------------------------------------------------------------------------
+# Sample applications: both are deterministic so CTest can smoke-test them.
+# ---------------------------------------------------------------------------
+add_executable(eth_l2_echo apps/l2_echo_poll.c)
+target_link_libraries(eth_l2_echo PRIVATE ethsdk)
+
+add_executable(eth_irq_counter apps/irq_counter.c)
+target_link_libraries(eth_irq_counter PRIVATE ethsdk)
 
 # ---------------------------------------------------------------------------
 # Tests: vendored Unity (MIT, see tests/unity/LICENSE), one binary per module.
@@ -59,10 +83,42 @@ if(ETHSDK_BUILD_TESTS)
     add_library(unity STATIC tests/unity/unity.c)
     target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/unity)
 
-    set(ETHSDK_TESTS regs ring intr phy offload device)
+    set(ETHSDK_TESTS regs ring intr phy offload device sdk)
     foreach(test_name IN LISTS ETHSDK_TESTS)
         add_executable(test_${test_name} tests/test_${test_name}.c)
-        target_link_libraries(test_${test_name} PRIVATE ethsim unity)
+        target_link_libraries(test_${test_name} PRIVATE ethsim ethsdk unity)
         add_test(NAME ${test_name} COMMAND test_${test_name})
     endforeach()
+
+    add_test(NAME app_l2_echo COMMAND eth_l2_echo --frames 3 --size 64)
+    add_test(NAME app_irq_counter COMMAND eth_irq_counter --frames 6
+             --coalesce-pkts 2 --coalesce-us 1000)
+
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME py_ctypes COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/bindings/python/ethsdk_ctypes.py)
+        set_tests_properties(py_ctypes PROPERTIES
+            ENVIRONMENT "ETHSDK_LIB=$<TARGET_FILE:ethsdk_shared>")
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# The one C++ file: RAII demo. Skipped cleanly if no C++ compiler is present.
+# ---------------------------------------------------------------------------
+if(ETHSDK_BUILD_CPP_DEMO)
+    include(CheckLanguage)
+    check_language(CXX)
+    if(CMAKE_CXX_COMPILER)
+        enable_language(CXX)
+        set(CMAKE_CXX_STANDARD 11)
+        set(CMAKE_CXX_STANDARD_REQUIRED ON)
+        add_executable(cpp_raii_demo bindings/cpp/raii_demo.cpp)
+        target_link_libraries(cpp_raii_demo PRIVATE ethsdk)
+        if(ETHSDK_BUILD_TESTS)
+            add_test(NAME cpp_raii COMMAND cpp_raii_demo)
+        endif()
+    else()
+        message(STATUS "No C++ compiler found; skipping RAII demo")
+    endif()
 endif()

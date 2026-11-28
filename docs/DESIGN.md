@@ -104,6 +104,38 @@ vectors, VLAN round-trips, RSS determinism, and device-level loopback with
 offloads. Unit tests never sleep and never need real time: `ethsim_tick` takes
 an explicit timestamp, making coalescing deterministic.
 
+## Part 2: customer SDK and bindings (M2)
+
+### `include/ethsdk.h` + `src/sdk/sdk.c`
+
+The SDK is a facade over the simulator. Customers see an opaque handle, a
+small config struct with fixed-width fields, and status enums; they never see
+MMIO offsets or descriptor formats. That separation is the point: the silicon
+simulator can change while the customer API stays stable.
+
+`ethsdk_init` translates config into register writes (CTRL, TXCKSUM, VLAN,
+IRQ_CFG), `ethsdk_tx` submits a descriptor and rings the TDT doorbell, and
+`ethsdk_rx_poll` maps the ring's 1/0/-1 result onto a documented contract.
+`ethsdk_irq_handler` reads ICR, invokes an optional synchronous callback and
+then performs the W1C acknowledge. Keeping the acknowledge in one place makes
+the "missed interrupt" regression in Part 4 a single-line mutation.
+
+Semantic versioning is reported both at compile time (macros) and runtime
+(`ethsdk_version`); `ETHSDK_ABI_VERSION` is deliberately separate because
+additive features do not break a customer's compiled struct layout.
+
+### Sample apps and bindings
+
+`apps/l2_echo_poll.c` is the shortest possible polling integration: config,
+init, TX, poll, compare, shutdown. `apps/irq_counter.c` uses the callback and
+configurable coalescing so the same binary can demonstrate moderation changes.
+Both are deterministic and run as CTest smoke tests.
+
+The Python binding uses `ctypes.Structure` layouts that mirror the C structs
+field-for-field and exposes an `EthDevice` context manager. The C++ demo is the
+only `.cpp` file and exists to show RAII ownership of the opaque handle; it is
+deliberately small so it cannot become a second implementation of the SDK.
+
 ### Known environment limitation
 
 The local development machine has MinGW-W64 GCC, whose distribution does not

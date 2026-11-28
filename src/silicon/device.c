@@ -374,9 +374,8 @@ int ethsim_tx_complete(ethsim_device *dev)
             if ((ctrl & ETH_CTRL_RSS_EN) != 0u && dev->queues > 1u) {
                 queue = ethsim_rss_queue(tmp, out_len, dev->queues);
             }
-            if (rx_inject_internal(dev, tmp, out_len, queue, rx_status) == 0) {
-                ethsim_irq_raise(dev, ETH_IRQ_RX_READY);
-            } else {
+            /* rx_inject_internal already raises ETH_IRQ_RX_READY. */
+            if (rx_inject_internal(dev, tmp, out_len, queue, rx_status) != 0) {
                 dev->rx_errors++;
                 ethsim_irq_raise(dev, ETH_IRQ_ERR);
             }
