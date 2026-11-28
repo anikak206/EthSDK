@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(EthSDK-Lab
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "EthSDK-Lab: a miniature Ethernet NIC SDK and FAE debugging playground"
     LANGUAGES C)
 
@@ -67,6 +67,23 @@ target_compile_definitions(ethsdk_shared PRIVATE ETHSDK_BUILD_SHARED=1)
 set_target_properties(ethsdk_shared PROPERTIES OUTPUT_NAME ethsdk)
 
 # ---------------------------------------------------------------------------
+# Part 3: the pcap/live analyzer. It reuses ethsim's checksum helpers rather
+# than duplicating them, so parser and NIC offloads cannot drift apart.
+# Linux-only AF_PACKET code is guarded inside live_linux.c.
+# ---------------------------------------------------------------------------
+add_library(ethanalyzer STATIC
+    src/analyzer/parser.c
+    src/analyzer/pcap.c
+    src/analyzer/flow.c
+    src/analyzer/live_linux.c)
+target_link_libraries(ethanalyzer PUBLIC ethsim)
+target_include_directories(ethanalyzer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_target_properties(ethanalyzer PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_executable(pcap_analyzer tools/pcap_analyzer.c)
+target_link_libraries(pcap_analyzer PRIVATE ethanalyzer)
+
+# ---------------------------------------------------------------------------
 # Sample applications: both are deterministic so CTest can smoke-test them.
 # ---------------------------------------------------------------------------
 add_executable(eth_l2_echo apps/l2_echo_poll.c)
@@ -83,10 +100,12 @@ if(ETHSDK_BUILD_TESTS)
     add_library(unity STATIC tests/unity/unity.c)
     target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/unity)
 
-    set(ETHSDK_TESTS regs ring intr phy offload device sdk)
+    set(ETHSDK_TESTS regs ring intr phy offload device sdk
+                     parser pcap flow live)
     foreach(test_name IN LISTS ETHSDK_TESTS)
         add_executable(test_${test_name} tests/test_${test_name}.c)
-        target_link_libraries(test_${test_name} PRIVATE ethsim ethsdk unity)
+        target_link_libraries(test_${test_name} PRIVATE ethanalyzer ethsim
+                              ethsdk unity)
         add_test(NAME ${test_name} COMMAND test_${test_name})
     endforeach()
 
@@ -100,7 +119,14 @@ if(ETHSDK_BUILD_TESTS)
                  ${CMAKE_CURRENT_SOURCE_DIR}/bindings/python/ethsdk_ctypes.py)
         set_tests_properties(py_ctypes PROPERTIES
             ENVIRONMENT "ETHSDK_LIB=$<TARGET_FILE:ethsdk_shared>")
+
+        add_test(NAME sample_pcap COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_sample_pcap.py
+                 --check $<TARGET_FILE:pcap_analyzer>
+                 ${CMAKE_CURRENT_BINARY_DIR}/sample.pcap)
     endif()
+
+    add_test(NAME analyzer_help COMMAND pcap_analyzer --help)
 endif()
 
 # ---------------------------------------------------------------------------

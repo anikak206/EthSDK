@@ -136,6 +136,64 @@ field-for-field and exposes an `EthDevice` context manager. The C++ demo is the
 only `.cpp` file and exists to show RAII ownership of the opaque handle; it is
 deliberately small so it cannot become a second implementation of the SDK.
 
+## Part 3: pcap/live analyzer (M3)
+
+### `include/packet.h` + `src/analyzer/parser.c`
+
+The parser decodes Ethernet, one or two 802.1Q tags, ARP, IPv4, ICMP, UDP and
+TCP. Every layer is guarded by the same `available(len, offset, needed)` helper,
+so a capture that stops mid-header produces `PKT_ERR_TRUNCATED` with whatever
+fields were already decoded instead of an out-of-bounds read. That matters for
+`.pcap` files taken with a small snaplen, where `incl_len < orig_len` is normal.
+
+`packet_info` is a plain, zero-initialised struct: the caller always gets a
+consistent snapshot, even on an error. Checksums reuse `ethsim_cksum16` and
+`ethsim_l4_checksum` from the silicon layer on purpose - the analyzer and the
+TX offload engine then agree on what a "valid" checksum is. Two deliberate
+exceptions are documented in code: UDP checksum zero is legal over IPv4, and
+ICMP has no IPv4 pseudo-header (so its checksum is not verified here). L4
+checksums are skipped for truncated frames because a partial segment cannot be
+verified meaningfully.
+
+### `include/pcap_reader.h` + `src/analyzer/pcap.c`
+
+A small classic-pcap reader avoids a libpcap dependency and keeps the project
+portable to the local MinGW toolchain. All multi-byte fields are decoded through
+explicit byte-order helpers after matching the four magic values (microsecond
+and nanosecond, little and big endian). The reader rejects non-Ethernet link
+types because no other link-layer decoder exists. Buffer capacity is checked
+before every `fread`, and partial record headers are errors rather than being
+mistaken for EOF.
+
+### `include/flow_stats.h` + `src/analyzer/flow.c`
+
+Flows are directional tuples `(src IP, src port, dst IP, dst port, proto)`.
+Keeping direction is what makes duplicate-ACK and sequence analysis possible:
+each direction has its own last-ACK and last-seq baseline. A duplicate ACK is
+an ACK-only, zero-payload segment repeating the previous ACK number; an
+out-of-order segment has a sequence number below the last one seen on that flow.
+A SYN resets the sequence baseline so a reconnect is not reported as reordering.
+The table is fixed at 64 entries with linear lookup: an overflow increments a
+counter but never drops aggregate statistics, which is the behaviour a support
+engineer wants from a diagnostic tool.
+
+### `include/live_capture.h` + `src/analyzer/live_linux.c`
+
+The live API exists on every platform so the CLI compiles everywhere; only the
+Linux implementation is real. It uses `AF_PACKET`/`SOCK_RAW`, binds to an
+optional interface, and stops on a packet limit or SIGINT/SIGTERM. There is no
+promiscuous-mode change and no packet injection - the demo stays read-only.
+Root or `CAP_NET_RAW` is required, which the CLI reports plainly.
+
+### `tools/pcap_analyzer.c` and `tools/make_sample_pcap.py`
+
+The CLI shares one `analyze_frame()` callback between file and live capture, so
+both paths have exactly the same parsing and accounting. The Python fixture
+generator builds every frame (including checksums) from scratch, making the
+demo reproducible without external packet libraries. Its `--check` mode runs the
+compiled analyzer and asserts the expected anomaly counts, which turns the
+fixture into an end-to-end CTest.
+
 ### Known environment limitation
 
 The local development machine has MinGW-W64 GCC, whose distribution does not

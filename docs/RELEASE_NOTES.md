@@ -1,6 +1,17 @@
 # Release notes
 
-## 0.2.0 (unreleased, Part 2)
+## 0.3.0 (Part 3)
+
+- Added `ethanalyzer`: bounded Ethernet/VLAN/ARP/IPv4/ICMP/UDP/TCP parser.
+- Added a classic-pcap reader with both byte orders and nanosecond magic.
+- Added per-flow statistics and duplicate-ACK, out-of-order, bad-checksum and
+  truncated-frame anomaly detection.
+- Added `pcap_analyzer` CLI for pcap files and Linux AF_PACKET live capture.
+- Added a deterministic Python pcap fixture generator with an end-to-end check.
+- Added four Unity test binaries (parser, pcap, flow, live).
+- The public SDK remains version 0.2.0 / ABI 1; Part 3 is purely additive.
+
+## 0.2.0 (Part 2)
 
 - Added the versioned public C API `include/ethsdk.h` (ABI version 1).
 - Added `ethsdk` (static) and `ethsdk_shared` (shared) libraries.
