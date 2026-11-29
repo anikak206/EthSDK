@@ -310,3 +310,45 @@ ship `libasan`/`libubsan`; CMake reports this explicitly instead of producing a
 broken binary. The `.github/workflows/ci.yml` jobs run the same tests on
 `ubuntu-latest` with ASan+UBSan and valgrind, which is the platform the project
 targets.
+
+## Part 6: FAE automation (0.6.0)
+
+### Thin Bash entry points
+
+`scripts/bringup.sh`, `scripts/compat_check.sh` and `scripts/collect_logs.sh`
+wrap commands that already existed in the README. They add no second build
+system and no new runtime dependency: CMake/CTest build and test, Python handles
+timestamps/JSON/checksums, and the project's own tools produce the evidence.
+Keeping them as Bash scripts means an FAE can read the whole workflow without
+learning another framework, and CI can run exactly the same entry points as a
+support engineer.
+
+`bringup.sh` derives the repo root from `BASH_SOURCE[0]` so it works from any
+current directory, chooses the CMake generator from `OSTYPE`, tees every
+command and its output into `artifacts/bringup/bringup.log`, and stops on the
+first failure via `set -euo pipefail`. The log is evidence that the gate ran;
+it is not committed because it contains host-specific paths.
+
+`compat_check.sh` turns `docs/COMPATIBILITY.md` into executable assertions. It
+checks tool versions, runs `test_sdk` (which pins SDK 0.2.0 / ABI 1), exercises
+the FAE CLI, and runs a real IRQ batch whose JSON must report 64 in/64 out, zero
+errors and at least one callback. `--strict` makes optional matplotlib a hard
+requirement for CI. This fails early when a host looks superficially usable but
+cannot reproduce the documented results.
+
+`collect_logs.sh` assembles one handoff directory: a manifest (UTC time, git
+commit, host, build directory, log level and tool versions), normal and buggy
+full-ring replays, per-case FAE dumps, both perf JSONs, copied case/compatibility
+docs and `SHA256SUMS`. Including the buggy build *when present* lets a reviewer
+compare expected and actual state without rebuilding. Hashes are generated with
+Python `hashlib` instead of `sha256sum` because the latter is not available in
+the minimal MSYS2 Bash used locally.
+
+### CI and documentation
+
+The `automation` job runs the three scripts on Ubuntu and checks that the
+bundle manifest and checksum file are non-empty, so a broken script cannot be
+merged silently. `docs/AUTOMATION_GUIDE.md` records the observed commands and
+outputs; README, DEBUG_GUIDE, COMPATIBILITY and RELEASE_NOTES link to it. The
+project version is 0.6.0 while the public SDK remains 0.2.0 / ABI 1, matching
+the additive-only rule used since Part 2.

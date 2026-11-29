@@ -6,11 +6,11 @@
 | ---- | ----- |
 | Public API version | 0.2.0 (`ETHSDK_VERSION_*`) |
 | ABI version | 1 (`ETHSDK_ABI_VERSION`) |
-| Project version | 0.5.0 |
+| Project version | 0.6.0 |
 | Language | C11 (`-std=c11 -Wall -Wextra -Werror`) |
 | C++ usage | One optional RAII demo (`raii_demo.cpp`, C++11) |
 
-Parts 3–5 are additive: the customer-facing `ethsdk.h` struct layouts and
+Parts 3–6 are additive: the customer-facing `ethsdk.h` struct layouts and
 function signatures have not changed since 0.2.0. Debug-only accessors live in
 the internal `sdk_debug.h` and are not exported to customers.
 
@@ -39,6 +39,23 @@ the internal `sdk_debug.h` and are not exported to customers.
   installed distribution is not usable.
 - Linux AF_PACKET live capture requires `CAP_NET_RAW` or root. File-based pcap
   analysis works on every platform.
+
+## FAE automation scripts
+
+- `scripts/bringup.sh`, `scripts/compat_check.sh` and `scripts/collect_logs.sh`
+  need Bash (tested with MSYS2 Bash 5.x on Windows and Ubuntu Bash in CI). They
+  call only `cmake`, `ctest`, Python and the built tools; no coreutils such as
+  `tee`, `dirname` or `sha256sum` is required on Windows.
+- The generator is chosen from `OSTYPE`: MinGW Makefiles for
+  `msys*|mingw*|cygwin*`, Unix Makefiles elsewhere. Windows CI/local runs
+  therefore cannot accidentally reconfigure `build/` for Visual Studio.
+- Python 3.8+ is used for UTC timestamps and `SHA256SUMS` generation. The
+  compatibility check additionally requires a working `perf_bench` JSON
+  contract; `scripts/compat_check.sh --strict` also requires matplotlib.
+- Generated bundles live in `artifacts/`, which is git-ignored. Only the
+  measured performance artifacts under `docs/perf/` are committed.
+- The `automation` CI job runs all three scripts on `ubuntu-latest` and verifies
+  the bundle manifest and checksum file.
 
 ## Measured artifacts
 

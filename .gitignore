@@ -10,6 +10,9 @@ build-*/
 *.pcap
 *.out
 
+# Local automation artefacts (support bundles and bring-up logs)
+artifacts/
+
 # Python / editor artefacts
 __pycache__/
 *.pyc

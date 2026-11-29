@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(EthSDK-Lab
-    VERSION 0.5.0
+    VERSION 0.6.0
     DESCRIPTION "EthSDK-Lab: a miniature Ethernet NIC SDK and FAE debugging playground"
     LANGUAGES C)
 

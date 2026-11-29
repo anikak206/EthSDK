@@ -2,7 +2,9 @@
 
 This guide is for engineers supporting an integration, not for SDK customers.
 It uses an internal header (`include/sdk_debug.h`) and an internal dump library;
-the public ABI in `include/ethsdk.h` is unchanged at 0.2.0 / ABI 1.
+the public ABI in `include/ethsdk.h` is unchanged at 0.2.0 / ABI 1. For the
+repeatable, scripted version of this workflow, see
+[AUTOMATION_GUIDE.md](AUTOMATION_GUIDE.md).
 
 ## 1. Build both trees
 
@@ -144,3 +146,17 @@ FAIL
 4. If checksums look wrong, compare against the `sample_pcap` fixture counts in
    the table above before suspecting the analyzer.
 5. Attach the matching `docs/cases/CASE-0N.md` ticket with observed vs expected.
+
+## 7. Automated handoff
+
+The manual commands above have three Bash equivalents:
+
+```sh
+scripts/bringup.sh                 # clean build, full gate and smoke commands
+scripts/compat_check.sh --strict   # toolchain, SDK ABI and artifact checks
+scripts/collect_logs.sh --level debug  # timestamped bundle in artifacts/
+```
+
+The bundle contains these FAE dumps plus `SHA256SUMS`, so it can be attached to
+a ticket as one directory. See [AUTOMATION_GUIDE.md](AUTOMATION_GUIDE.md) for
+observed output and options.

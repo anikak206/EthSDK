@@ -1,5 +1,26 @@
 # Release notes
 
+## 0.6.0 (Part 6)
+
+- Added `scripts/bringup.sh`: configures, builds, runs all 25 CTests and
+  exercises the sample apps, `fae_debug --state` and both `perf_bench` modes.
+  The full console transcript is written to `artifacts/bringup/bringup.log`.
+- Added `scripts/compat_check.sh`: verifies CMake >= 3.16, a C compiler, Python
+  >= 3.8, SDK 0.2.0 / ABI 1, the FAE CLI, `perf_bench`'s JSON contract and the
+  committed performance artifacts. `--strict` requires importable matplotlib.
+- Added `scripts/collect_logs.sh`: creates a timestamped support bundle with
+  normal/buggy FAE dumps, per-case replays, both perf JSONs, copied docs and a
+  Python-generated `SHA256SUMS` manifest.
+- Added `docs/AUTOMATION_GUIDE.md` with observed outputs and links from
+  `README.md`, `docs/DEBUG_GUIDE.md`, `docs/DESIGN.md` and
+  `docs/COMPATIBILITY.md`. Generated bundles stay under git-ignored
+  `artifacts/`.
+- Added an `automation` CI job that runs the three scripts on Ubuntu and checks
+  the bundle manifest/checksums.
+- Verified locally with MSYS2 Bash: bring-up **25/25 passed**, compatibility
+  check **PASS**, support bundle created and checksummed. Public SDK remains
+  0.2.0 / ABI 1; the project version is now 0.6.0.
+
 ## 0.5.0 (Part 5)
 
 - Added `perfsupport`: nearest-rank percentiles and a monotonic nanosecond

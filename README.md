@@ -4,13 +4,13 @@ A miniature Ethernet NIC SDK written in C11: simulated silicon, a customer-facin
 SDK, network tooling, and a Field Application Engineer-style debugging layer.
 No hardware is required; everything runs in userspace.
 
-> Status: Parts 1–5 complete (silicon simulator, public SDK with bindings, a
-> pcap/live packet analyzer, FAE debugging/case replay, and a measured
-> performance harness). See `docs/DESIGN.md` for design rationale,
-> `docs/INTEGRATION_GUIDE.md` / `docs/ANALYZER_GUIDE.md` for usage,
-> `docs/DEBUG_GUIDE.md` for support workflows, `docs/PERFORMANCE.md` for
-> measured pps/Mbps/p50/p99 results, and `docs/COMPATIBILITY.md` for platform
-> limits.
+> Status: Parts 1–6 complete (silicon simulator, public SDK with bindings, a
+> pcap/live packet analyzer, FAE debugging/case replay, a measured performance
+> harness, and FAE automation scripts). See `docs/DESIGN.md` for design
+> rationale, `docs/INTEGRATION_GUIDE.md` / `docs/ANALYZER_GUIDE.md` for usage,
+> `docs/DEBUG_GUIDE.md` for support workflows, `docs/AUTOMATION_GUIDE.md` for
+> the Bash entry points, `docs/PERFORMANCE.md` for measured pps/Mbps/p50/p99
+> results, and `docs/COMPATIBILITY.md` for platform limits.
 
 ## Architecture
 
@@ -22,6 +22,7 @@ flowchart TB
         A3[fae_debug]
         A4[perf_bench]
         A5[Python ctypes + C++ RAII demo]
+        A6[FAE automation scripts]
     end
 
     subgraph Libs["C11 libraries"]
@@ -39,6 +40,8 @@ flowchart TB
     A3 --> S
     A4 --> S
     A4 --> P
+    A6 --> A3
+    A6 --> A4
     S --> N
     AN --> N
     D --> N
@@ -53,6 +56,14 @@ make bugs          # separate build with the five customer bugs injected
 make san           # ASan + UBSan build + unit tests
 make valgrind      # memcheck (Linux, valgrind required)
 make perf          # measured pps/Mbps/p50/p99 matrix + matplotlib PNGs
+```
+
+FAE automation (Bash; see `docs/AUTOMATION_GUIDE.md`):
+
+```sh
+scripts/bringup.sh                 # build + full gate + smoke commands
+scripts/compat_check.sh --strict   # verify toolchain, SDK ABI and artifacts
+scripts/collect_logs.sh            # timestamped support bundle in artifacts/
 ```
 
 Run the two sample apps and the bindings:

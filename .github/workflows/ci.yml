@@ -74,3 +74,27 @@ jobs:
         run: python tools/perf_harness.py --frames 1024 --repeats 1
       - name: Verify plots exist
         run: test -s docs/perf/results.csv && test -s docs/perf/mode_pps.png
+
+  automation:
+    name: FAE automation scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install matplotlib for strict compatibility check
+        run: python -m pip install --upgrade pip matplotlib
+      - name: Bring-up gate
+        run: bash scripts/bringup.sh
+      - name: Compatibility gate (strict)
+        run: bash scripts/compat_check.sh --strict
+      - name: Collect support bundle
+        run: bash scripts/collect_logs.sh --level debug
+      - name: Verify bundle manifest and checksums
+        run: |
+          bundle="$(find artifacts/support -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)"
+          test -s "$bundle/manifest.txt"
+          test -s "$bundle/SHA256SUMS"
+          cd "$bundle"
+          sha256sum -c SHA256SUMS
