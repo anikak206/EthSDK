@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">Packet and interrupt path</title>
+  <desc id="desc">Analyzer pipeline above, SDK transmit and interrupt coalescing path below.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="540" fill="#f8fafc"/>
+  <text x="600" y="48" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#0f172a">Packet and interrupt path</text>
+
+  <!-- Analyzer lane -->
+  <rect x="40" y="85" width="1120" height="170" rx="18" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="62" y="114" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">ANALYZER PATH · ethanalyzer</text>
+
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="15" fill="#0f172a" text-anchor="middle">
+    <rect x="70" y="135" width="180" height="68" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="160" y="164">pcap / AF_PACKET</text><text x="160" y="184" font-size="12" fill="#475569">input stream</text>
+
+    <rect x="290" y="135" width="180" height="68" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="380" y="164">bounded parser</text><text x="380" y="184" font-size="12" fill="#475569">Ethernet / VLAN / ARP</text>
+
+    <rect x="510" y="135" width="180" height="68" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="600" y="164">IPv4 + L4 checksums</text><text x="600" y="184" font-size="12" fill="#475569">pseudo-header</text>
+
+    <rect x="730" y="135" width="180" height="68" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="820" y="164">5-tuple flow key</text><text x="820" y="184" font-size="12" fill="#475569">per-flow stats</text>
+
+    <rect x="950" y="135" width="180" height="68" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="1040" y="164">anomaly flags</text><text x="1040" y="184" font-size="12" fill="#475569">JSON / CLI output</text>
+  </g>
+
+  <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="250" y1="169" x2="288" y2="169"/>
+    <line x1="470" y1="169" x2="508" y2="169"/>
+    <line x1="690" y1="169" x2="728" y2="169"/>
+    <line x1="910" y1="169" x2="948" y2="169"/>
+  </g>
+
+  <!-- SDK / NIC lane -->
+  <rect x="40" y="285" width="1120" height="175" rx="18" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="62" y="314" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">SDK AND NIC PATH · ethsdk + ethsim</text>
+
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="14" fill="#0f172a" text-anchor="middle">
+    <rect x="50" y="335" width="140" height="66" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="120" y="364">ethsdk</text><text x="120" y="383" font-size="12" fill="#475569">tx</text>
+
+    <rect x="210" y="335" width="140" height="66" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="280" y="367">TX ring</text>
+
+    <rect x="370" y="335" width="140" height="66" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="440" y="367">loopback</text>
+
+    <rect x="530" y="335" width="140" height="66" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="600" y="367">RX ring</text>
+
+    <rect x="690" y="335" width="140" height="66" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="760" y="364">ICR latch</text><text x="760" y="383" font-size="12" fill="#475569">W1C ack</text>
+
+    <rect x="850" y="335" width="140" height="66" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="920" y="364">coalescer</text><text x="920" y="383" font-size="12" fill="#475569">pkts / us</text>
+
+    <rect x="1010" y="335" width="140" height="66" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="1080" y="364">IRQ</text><text x="1080" y="383" font-size="12" fill="#475569">callback</text>
+  </g>
+
+  <g stroke="#475569" stroke-width="2" marker-end="url(#arrow)">
+    <line x1="190" y1="368" x2="208" y2="368"/>
+    <line x1="350" y1="368" x2="368" y2="368"/>
+    <line x1="510" y1="368" x2="528" y2="368"/>
+    <line x1="670" y1="368" x2="688" y2="368"/>
+    <line x1="830" y1="368" x2="848" y2="368"/>
+    <line x1="990" y1="368" x2="1008" y2="368"/>
+  </g>
+
+  <text x="600" y="432" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#64748b">The callback fires only when the packet threshold or timer expires; the driver acknowledges ICR with write-one-to-clear.</text>
+  <text x="600" y="510" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#64748b">Measured sweep in docs/perf/results.csv: thresholds 1 / 4 / 16 / 64 packets, timer 100us, RSS 1 / 2 / 4 queues.</text>
+</svg>

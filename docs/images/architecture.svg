@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">EthSDK-Lab architecture</title>
+  <desc id="desc">Apps and tools call C11 libraries, which drive the simulated Ethernet NIC.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="760" fill="#f8fafc"/>
+  <text x="600" y="50" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="28" font-weight="700" fill="#0f172a">EthSDK-Lab architecture</text>
+
+  <!-- Apps and tools -->
+  <rect x="40" y="85" width="1120" height="185" rx="18" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="62" y="114" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">APPS AND TOOLS</text>
+
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="16" fill="#0f172a" text-anchor="middle">
+    <rect x="170" y="125" width="260" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="300" y="148">sample apps</text><text x="300" y="168" font-size="13" fill="#475569">l2_echo / irq_counter</text>
+
+    <rect x="490" y="125" width="260" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="620" y="153">pcap_analyzer</text>
+
+    <rect x="810" y="125" width="260" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="940" y="153">perf_bench</text>
+
+    <rect x="170" y="210" width="260" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="300" y="233">fae_debug</text><text x="300" y="253" font-size="13" fill="#475569">plus FAE scripts</text>
+
+    <rect x="490" y="210" width="260" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="620" y="233">Python ctypes</text><text x="620" y="253" font-size="13" fill="#475569">plus C++ RAII demo</text>
+
+    <rect x="810" y="210" width="260" height="58" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="940" y="233">make / CMake</text><text x="940" y="253" font-size="13" fill="#475569">facade</text>
+  </g>
+
+  <!-- C11 libraries -->
+  <rect x="40" y="300" width="1120" height="160" rx="18" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="62" y="329" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">C11 LIBRARIES</text>
+
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="16" fill="#0f172a" text-anchor="middle">
+    <rect x="130" y="342" width="220" height="72" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="240" y="371">ethsdk</text><text x="240" y="392" font-size="13" fill="#475569">public API / ABI 1</text>
+
+    <rect x="375" y="342" width="220" height="72" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="485" y="371">ethanalyzer</text><text x="485" y="392" font-size="13" fill="#475569">parser / pcap / flow</text>
+
+    <rect x="620" y="342" width="220" height="72" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="730" y="371">ethdump + dbglog</text><text x="730" y="392" font-size="13" fill="#475569">FAE dumps and logs</text>
+
+    <rect x="865" y="342" width="220" height="72" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="975" y="371">perfsupport</text><text x="975" y="392" font-size="13" fill="#475569">stats + timer</text>
+  </g>
+
+  <!-- Simulated silicon -->
+  <rect x="40" y="500" width="1120" height="190" rx="18" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="62" y="529" font-family="Segoe UI,Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="1.5" fill="#64748b">SIMULATED SILICON · ethsim</text>
+
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="15" fill="#0f172a" text-anchor="middle">
+    <rect x="100" y="550" width="180" height="72" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="190" y="580">MMIO</text><text x="190" y="601" font-size="13" fill="#475569">registers</text>
+
+    <rect x="315" y="550" width="180" height="72" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="405" y="580">TX / RX</text><text x="405" y="601" font-size="13" fill="#475569">descriptor rings</text>
+
+    <rect x="530" y="550" width="180" height="72" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="620" y="580">IRQ + W1C</text><text x="620" y="601" font-size="13" fill="#475569">coalescing</text>
+
+    <rect x="745" y="550" width="180" height="72" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="835" y="580">PHY / MDIO</text><text x="835" y="601" font-size="13" fill="#475569">link state</text>
+
+    <rect x="960" y="550" width="180" height="72" rx="10" fill="#ffedd5" stroke="#f97316"/>
+    <text x="1050" y="580">checksum / VLAN</text><text x="1050" y="601" font-size="13" fill="#475569">RSS offloads</text>
+  </g>
+
+  <!-- Layer arrows -->
+  <line x1="600" y1="272" x2="600" y2="298" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="616" y="289" font-family="Segoe UI,Arial,sans-serif" font-size="12" fill="#475569">calls</text>
+  <line x1="600" y1="462" x2="600" y2="498" stroke="#475569" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="616" y="485" font-family="Segoe UI,Arial,sans-serif" font-size="12" fill="#475569">drives</text>
+
+  <text x="600" y="726" text-anchor="middle" font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#64748b">Public SDK stays 0.2.0 / ABI 1 · project version 0.6.0 · no hardware required</text>
+</svg>

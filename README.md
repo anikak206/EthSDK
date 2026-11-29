@@ -9,10 +9,20 @@ No hardware is required; everything runs in userspace.
 > harness, and FAE automation scripts). See `docs/DESIGN.md` for design
 > rationale, `docs/INTEGRATION_GUIDE.md` / `docs/ANALYZER_GUIDE.md` for usage,
 > `docs/DEBUG_GUIDE.md` for support workflows, `docs/AUTOMATION_GUIDE.md` for
-> the Bash entry points, `docs/PERFORMANCE.md` for measured pps/Mbps/p50/p99
-> results, and `docs/COMPATIBILITY.md` for platform limits.
+> the Bash entry points, `docs/DIAGRAMS.md` for pictorial overviews,
+> `docs/PERFORMANCE.md` for measured pps/Mbps/p50/p99 results, and
+> `docs/COMPATIBILITY.md` for platform limits.
 
 ## Architecture
+
+![EthSDK-Lab architecture](docs/images/architecture.svg)
+
+The full pictorial gallery (architecture, packet/IRQ path and automation/CI
+flow) is in [docs/DIAGRAMS.md](docs/DIAGRAMS.md). The editable Mermaid source of
+this diagram is kept below.
+
+<details>
+<summary>Editable Mermaid source</summary>
 
 ```mermaid
 flowchart TB
@@ -47,6 +57,8 @@ flowchart TB
     D --> N
     N --> HW[Registers · rings · IRQ · PHY · offloads · RSS]
 ```
+
+</details>
 
 ## Quickstart
 
