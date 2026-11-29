@@ -42,7 +42,7 @@ bugs:
 	cmake -S . -B $(BUG_BUILD) -G "$(GENERATOR)" \
 		-DETHSDK_BUILD_TESTS=ON -DETHSDK_INJECT_BUGS=ON
 	$(MAKE_BIN) -C $(BUG_BUILD)
-	ctest --test-dir $(BUG_BUILD) --output-on-failure || true
+	ctest --test-dir $(BUG_BUILD) --output-on-failure || cmake -E true
 
 valgrind: configure
 	$(MAKE_BIN) -C $(BUILD)

@@ -30,6 +30,22 @@ jobs:
       - name: Unit tests under sanitizers
         run: ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-san --output-on-failure
 
+  bug-replay:
+    name: Injected customer bugs replay
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure buggy build
+        run: cmake -S . -B build-buggy -DETHSDK_BUILD_TESTS=ON -DETHSDK_INJECT_BUGS=ON -DCMAKE_BUILD_TYPE=Debug
+      - name: Build
+        run: cmake --build build-buggy --parallel
+      - name: Confirm the named case test fails under injection
+        run: |
+          if ctest --test-dir build-buggy --output-on-failure -R '^cases$'; then
+            echo "expected CASE-01..05 to fail with ETHSDK_INJECT_BUGS=ON"
+            exit 1
+          fi
+
   valgrind:
     name: GCC - valgrind memcheck
     runs-on: ubuntu-latest

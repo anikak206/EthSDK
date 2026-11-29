@@ -1,6 +1,7 @@
 /* ring.c - descriptor ring mechanics shared by TX and RX paths. */
 #include <string.h>
 #include "hw_ring.h"
+#include "debug_log.h"
 
 static int is_power_of_two(uint32_t value)
 {
@@ -58,8 +59,13 @@ int ethsim_ring_tx_submit(ethsim_ring *ring, const uint8_t *frame, uint32_t len,
     idx = ring->tail & (ring->size - 1u);
     desc = &ring->desc[idx];
     if ((desc->ctrl & ETHSIM_DESC_OWN) != 0u) {
+        ETH_LOG_WARN("ring", "TX submit: slot %u still device-owned "
+                     "(head=%u tail=%u)", (unsigned)idx,
+                     (unsigned)ring->head, (unsigned)ring->tail);
         return -1; /* slot still owned by the device: ring full */
     }
+    ETH_LOG_TRACE("ring", "TX submit: slot=%u len=%u tail=%u",
+                  (unsigned)idx, (unsigned)len, (unsigned)ring->tail);
 
     memcpy(ring->buffers + idx * ring->buf_size, frame, len);
     desc->len = len;
@@ -84,10 +90,18 @@ int ethsim_ring_tx_reap(ethsim_ring *ring, uint32_t *len_out, uint32_t *status_o
     desc = &ring->desc[idx];
 
     /* head == tail is empty only when the slot is host-owned; a full ring
-     * also has head == tail, but its next descriptor is device-owned. */
+     * also has head == tail, but its descriptor is device-owned. */
+#if defined(ETHSDK_INJECT_BUGS)
+    /* BUG CASE-01: "head == tail means empty" forgets the full-ring case,
+     * so a completely filled TX ring never completes (see docs/cases/CASE-01). */
+    if (ring->head == ring->tail) {
+        return 0;
+    }
+#else
     if (ring->head == ring->tail && (desc->ctrl & ETHSIM_DESC_OWN) == 0u) {
         return 0;
     }
+#endif
     if ((desc->ctrl & ETHSIM_DESC_OWN) == 0u) {
         return 0;
     }

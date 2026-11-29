@@ -194,6 +194,68 @@ demo reproducible without external packet libraries. Its `--check` mode runs the
 compiled analyzer and asserts the expected anomaly counts, which turns the
 fixture into an end-to-end CTest.
 
+## Part 4: FAE debugging and customer cases (M4)
+
+### `include/debug_log.h` + `src/common/debug_log.c`
+
+Support work needs a timeline, but normal tests must stay quiet. The logger is a
+single global level filter (`ERROR < WARN < INFO < DEBUG < TRACE < OFF`) with a
+`module` tag on every line. Default is `WARN`; `ETHSDK_LOG_LEVEL=debug` or the
+`fae_debug --level` flag raises it. It is deliberately global and single-threaded
+because the simulator is deterministic: adding thread-local storage would buy
+nothing here and would make support bundles harder to compare. `dbg_set_output()`
+redirects the sink so unit tests can capture and assert exact log lines without
+touching the process stderr.
+
+`dbglog` is a separate static library (built PIC) rather than code compiled into
+every translation unit: `ethsim`, `ethsdk` and `fae_debug` share one logger, and
+the shared SDK library still links without duplicating state.
+
+### `include/dump.h` + `src/debug/dump.c` + `include/sdk_debug.h`
+
+`ethsim_dump_regs`, `ethsim_dump_ring` and `ethsim_dump_state` are read-only and
+format state as text a support engineer can paste into a ticket. They never poke
+hardware; the one cast in `ethsim_dump_regs` exists because `ethsim_mmio_read` is
+non-const (real MMIO reads can have side effects), while a dump only visits
+side-effect-free offsets. Decoded bits (`CTRL[EN=1 ...]`, `IRQ_CFG[us=...]`) sit
+next to raw hex, so a dump is useful even before the reader knows the register
+map by heart.
+
+`ethsdk_debug_hw()` lives in an internal header and is deliberately *not* in the
+public `ethsdk.h`: the customer ABI stays at 0.2.0 / ABI 1. Tools can reach the
+simulated MMIO window behind the opaque handle, but customer code cannot
+accidentally depend on it.
+
+### `tools/fae_debug.c`
+
+The FAE CLI creates a real SDK device, optionally drives traffic
+(`--frames` = doorbell per frame, `--burst` = batched TDT kick), and then prints
+only the sections requested (`--regs`, `--rings`, `--queue`, `--state`,
+`--link`). A bare invocation defaults to `--state`, so a support bundle is one
+command. `--burst N` was added specifically to replay the full-ring customer
+trace: it makes `head == tail` while every TX descriptor is still owned by the
+device.
+
+### Five injected cases and test strategy
+
+Each bug is behind `#if defined(ETHSDK_INJECT_BUGS)` at the exact primitive that
+caused it, not in a parallel implementation:
+
+| Case | Seam | Effect |
+| ---- | ---- | ------ |
+| CASE-01 | `ethsim_ring_tx_reap` | full TX ring read as empty |
+| CASE-02 | `ethsdk_irq_handler` | W1C ICR acknowledge omitted |
+| CASE-03 | `ethsim_write_be16` | network fields written little-endian |
+| CASE-04 | `ethsim_vlan_strip` | tag bytes removed, length not reduced |
+| CASE-05 | `ethsim_irq_tick` | `>` instead of `>=` at timer deadline |
+
+`make bugs` builds a separate `build-buggy` tree and runs the same CTest suite;
+failures are expected and are summarised by the normal build being green.
+`tests/test_cases.c` contains one named test per ticket so the replay output maps
+directly to `docs/cases/CASE-0N.md`. The Makefile uses `cmake -E true` after the
+buggy CTest run because `true` is not a built-in command in `cmd.exe`. See
+`docs/DEBUG_GUIDE.md` for the support workflow and real dump excerpts.
+
 ### Known environment limitation
 
 The local development machine has MinGW-W64 GCC, whose distribution does not

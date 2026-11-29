@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(EthSDK-Lab
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "EthSDK-Lab: a miniature Ethernet NIC SDK and FAE debugging playground"
     LANGUAGES C)
 
@@ -40,6 +40,14 @@ if(ETHSDK_INJECT_BUGS)
 endif()
 
 # ---------------------------------------------------------------------------
+# Part 4: FAE logging and dump helpers. dbglog is deliberately tiny and PIC so
+# it can be linked into both the static tools and the shared SDK library.
+# ---------------------------------------------------------------------------
+add_library(dbglog STATIC src/common/debug_log.c)
+target_include_directories(dbglog PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+set_target_properties(dbglog PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# ---------------------------------------------------------------------------
 # Part 1: the simulated silicon. No Linux headers are used here, so the same
 # source builds on Linux and under the local MinGW toolchain.
 # ---------------------------------------------------------------------------
@@ -51,8 +59,13 @@ add_library(ethsim STATIC
     src/silicon/offload.c
     src/silicon/device.c)
 target_include_directories(ethsim PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(ethsim PUBLIC dbglog)
 # ethsim is also linked into the shared SDK library: it must be PIC.
 set_target_properties(ethsim PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_library(ethdump STATIC src/debug/dump.c)
+target_link_libraries(ethdump PUBLIC ethsim dbglog)
+target_include_directories(ethdump PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # ---------------------------------------------------------------------------
 # Part 2: the customer SDK. Static for apps/tests, shared for ctypes.
@@ -83,6 +96,9 @@ set_target_properties(ethanalyzer PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_executable(pcap_analyzer tools/pcap_analyzer.c)
 target_link_libraries(pcap_analyzer PRIVATE ethanalyzer)
 
+add_executable(fae_debug tools/fae_debug.c)
+target_link_libraries(fae_debug PRIVATE ethdump ethsdk ethsim dbglog)
+
 # ---------------------------------------------------------------------------
 # Sample applications: both are deterministic so CTest can smoke-test them.
 # ---------------------------------------------------------------------------
@@ -101,11 +117,11 @@ if(ETHSDK_BUILD_TESTS)
     target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/unity)
 
     set(ETHSDK_TESTS regs ring intr phy offload device sdk
-                     parser pcap flow live)
+                     parser pcap flow live debug dump cases)
     foreach(test_name IN LISTS ETHSDK_TESTS)
         add_executable(test_${test_name} tests/test_${test_name}.c)
         target_link_libraries(test_${test_name} PRIVATE ethanalyzer ethsim
-                              ethsdk unity)
+                              ethsdk ethdump dbglog unity)
         add_test(NAME ${test_name} COMMAND test_${test_name})
     endforeach()
 
@@ -127,6 +143,8 @@ if(ETHSDK_BUILD_TESTS)
     endif()
 
     add_test(NAME analyzer_help COMMAND pcap_analyzer --help)
+    add_test(NAME fae_debug_help COMMAND fae_debug --help)
+    add_test(NAME fae_debug_smoke COMMAND fae_debug --frames 2 --state)
 endif()
 
 # ---------------------------------------------------------------------------

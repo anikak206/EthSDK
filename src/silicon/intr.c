@@ -5,6 +5,7 @@
  * is the ICR latch set, which is what the driver sees as an interrupt.
  */
 #include "ethsim.h"
+#include "debug_log.h"
 
 void ethsim_irq_configure(ethsim_device *dev, uint32_t us, uint32_t pkts)
 {
@@ -20,6 +21,10 @@ static void fire_interrupt(ethsim_device *dev)
     const uint32_t imr = dev->regs[ETH_REG_IMR >> 2];
 
     dev->regs[ETH_REG_ICR >> 2] |= dev->armed_mask & imr;
+    ETH_LOG_DEBUG("intr", "fire: mask=0x%X events=%u us=%u",
+                  (unsigned)(dev->armed_mask & imr),
+                  (unsigned)dev->armed_events,
+                  (unsigned)(dev->now_us - (uint64_t)dev->armed_since_us));
     dev->armed_mask = 0u;
     dev->armed_events = 0u;
     ++dev->irq_fired;
@@ -44,6 +49,11 @@ void ethsim_irq_raise(ethsim_device *dev, uint32_t mask)
     if (dev->armed_events >= dev->coalesce_pkts || elapsed >= dev->coalesce_us) {
         fire_interrupt(dev);
     } else {
+        ETH_LOG_TRACE("intr", "coalesce: events=%u/%u elapsed=%llu/%u us",
+                      (unsigned)dev->armed_events,
+                      (unsigned)dev->coalesce_pkts,
+                      (unsigned long long)elapsed,
+                      (unsigned)dev->coalesce_us);
         ++dev->irq_coalesced;
     }
 }
@@ -60,7 +70,14 @@ void ethsim_irq_tick(ethsim_device *dev, uint64_t now_us)
         return;
     }
     elapsed = dev->now_us - (uint64_t)dev->armed_since_us;
+#if defined(ETHSDK_INJECT_BUGS)
+    /* BUG CASE-05: strict '>' delays the timer by one microsecond, so an
+     * event armed at t=0 with coalesce_us=100 fires at t=101 instead of 100
+     * (see docs/cases/CASE-05). */
+    if (elapsed > dev->coalesce_us) {
+#else
     if (elapsed >= dev->coalesce_us) {
+#endif
         fire_interrupt(dev);
     }
 }

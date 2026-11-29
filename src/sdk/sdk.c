@@ -7,6 +7,8 @@
 #include <string.h>
 #include "ethsdk.h"
 #include "ethsim.h"
+#include "debug_log.h"
+#include "sdk_debug.h"
 
 struct ethsdk_device {
     ethsim_device *hw;
@@ -99,6 +101,11 @@ ethsdk_status ethsdk_init(ethsdk_device **out, const ethsdk_config *config)
         config = &defaults;
     }
     if (!config_valid(config)) {
+        ETH_LOG_ERROR("sdk", "invalid config: tx_ring=%u rx_ring=%u "
+                      "buf=%u queues=%u coalesce=%u/%u",
+                      config->tx_ring_entries, config->rx_ring_entries,
+                      config->buffer_size, config->rx_queues,
+                      config->coalesce_us, config->coalesce_pkts);
         return ETHSDK_ERR_INVALID;
     }
 
@@ -157,8 +164,16 @@ void ethsdk_shutdown(ethsdk_device *dev)
     if (dev == NULL) {
         return;
     }
+    ETH_LOG_INFO("sdk", "shutdown: tx=%llu rx=%llu",
+                 (unsigned long long)dev->hw->tx_packets,
+                 (unsigned long long)dev->hw->rx_packets);
     ethsim_destroy(dev->hw);
     free(dev);
+}
+
+ethsim_device *ethsdk_debug_hw(const ethsdk_device *dev)
+{
+    return dev == NULL ? NULL : dev->hw;
 }
 
 ethsdk_status ethsdk_get_config(const ethsdk_device *dev, ethsdk_config *config)
@@ -207,6 +222,7 @@ ethsdk_status ethsdk_sim_set_link(ethsdk_device *dev, int up)
     if (dev == NULL) {
         return ETHSDK_ERR_INVALID;
     }
+    ETH_LOG_INFO("sdk", "sim link change: up=%d", up);
     ethsim_phy_set_link(&dev->hw->phy, up);
     ethsim_irq_raise(dev->hw, ETH_IRQ_LINK_CHG);
     now = dev->hw->now_us;
@@ -223,6 +239,9 @@ ethsdk_status ethsdk_tx(ethsdk_device *dev, const uint8_t *frame, uint32_t len)
         return ETHSDK_ERR_INVALID;
     }
     if (ethsim_tx_send(dev->hw, frame, len) != 0) {
+        ETH_LOG_WARN("sdk", "TX ring full: tail=%u busy=%u",
+                     (unsigned)dev->hw->tx_ring.tail,
+                     (unsigned)ethsim_ring_tx_busy_count(&dev->hw->tx_ring));
         return ETHSDK_ERR_NO_RESOURCES;
     }
     /* Tail write is the TX doorbell; it also runs the simulated engine. */
@@ -265,13 +284,21 @@ ethsdk_status ethsdk_irq_handler(ethsdk_device *dev)
     }
     mask = ethsim_irq_pending(dev->hw);
     if (mask == 0u) {
+        ETH_LOG_TRACE("sdk", "IRQ handler: nothing pending");
         return ETHSDK_OK;
     }
+    ETH_LOG_DEBUG("sdk", "IRQ handler: servicing ICR=0x%X", (unsigned)mask);
     if (dev->callback != NULL) {
         dev->callback(dev->callback_ctx, mask);
     }
     ++dev->irq_count;
+#if defined(ETHSDK_INJECT_BUGS)
+    /* BUG CASE-02: ICR is write-one-to-clear; skipping the ack leaves the
+     * cause latched and the next handler call re-enters the callback
+     * (see docs/cases/CASE-02). */
+#else
     ethsim_irq_ack(dev->hw, mask); /* W1C: ack exactly the serviced bits */
+#endif
     return ETHSDK_OK;
 }
 

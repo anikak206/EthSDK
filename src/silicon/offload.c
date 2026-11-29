@@ -1,11 +1,12 @@
 /* offload.c - checksums, VLAN tags and RSS hashing.
  *
  * All writes of multi-byte network-order fields go through read_be/write_be
- * helpers. This is both readable and the natural place where an endianness
- * regression can be injected later (see docs/cases/CASE-01.md).
+ * helpers. This is both readable and the natural place where the deliberate
+ * endianness regression is injected (see docs/cases/CASE-03.md).
  */
 #include <string.h>
 #include "hw_offload.h"
+#include "debug_log.h"
 
 uint16_t ethsim_read_be16(const uint8_t *p)
 {
@@ -20,8 +21,16 @@ uint32_t ethsim_read_be32(const uint8_t *p)
 
 void ethsim_write_be16(uint8_t *p, uint16_t value)
 {
+#if defined(ETHSDK_INJECT_BUGS)
+    /* BUG CASE-03: little-endian write into a network-order field. Every
+     * checksum and VLAN TCI emitted by the offload engine is byte-swapped
+     * (see docs/cases/CASE-03). */
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+#else
     p[0] = (uint8_t)(value >> 8);
     p[1] = (uint8_t)value;
+#endif
 }
 
 void ethsim_write_be32(uint8_t *p, uint32_t value)
@@ -112,6 +121,8 @@ int ethsim_vlan_insert(uint8_t *frame, uint32_t *len, uint16_t tci,
         return -1;
     }
 
+    ETH_LOG_DEBUG("offload", "vlan insert: tci=0x%X len=%u->%u",
+                  (unsigned)tci, (unsigned)*len, (unsigned)(*len + 4u));
     /* dst(6) | src(6) | ethertype(2) -> insert 802.1Q tag before ethertype. */
     memmove(frame + 16, frame + 12, (size_t)*len - 12u);
     ethsim_write_be16(frame + 12, UINT16_C(0x8100));
@@ -130,8 +141,16 @@ int ethsim_vlan_strip(uint8_t *frame, uint32_t *len, uint16_t *tci)
     if (tci != NULL) {
         *tci = ethsim_read_be16(frame + 14);
     }
+    ETH_LOG_DEBUG("offload", "vlan strip: tci=0x%X len=%u",
+                  tci != NULL ? (unsigned)*tci : 0u, (unsigned)*len);
     memmove(frame + 12, frame + 16, (size_t)*len - 16u);
+#if defined(ETHSDK_INJECT_BUGS)
+    /* BUG CASE-04: the 4-byte tag is removed from the bytes but not from
+     * the reported length, so consumers read a stale trailer
+     * (see docs/cases/CASE-04). */
+#else
     *len -= 4u;
+#endif
     return 0;
 }
 
