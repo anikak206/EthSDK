@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(EthSDK-Lab
-    VERSION 0.4.0
+    VERSION 0.5.0
     DESCRIPTION "EthSDK-Lab: a miniature Ethernet NIC SDK and FAE debugging playground"
     LANGUAGES C)
 
@@ -100,6 +100,16 @@ add_executable(fae_debug tools/fae_debug.c)
 target_link_libraries(fae_debug PRIVATE ethdump ethsdk ethsim dbglog)
 
 # ---------------------------------------------------------------------------
+# Part 5: benchmark support (nearest-rank percentiles + monotonic clock) and
+# the C measurement backend used by the Python/Bash harness.
+# ---------------------------------------------------------------------------
+add_library(perfsupport STATIC src/perf/stats.c src/perf/timer.c)
+target_include_directories(perfsupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+add_executable(perf_bench tools/perf_bench.c)
+target_link_libraries(perf_bench PRIVATE ethsdk perfsupport)
+
+# ---------------------------------------------------------------------------
 # Sample applications: both are deterministic so CTest can smoke-test them.
 # ---------------------------------------------------------------------------
 add_executable(eth_l2_echo apps/l2_echo_poll.c)
@@ -117,11 +127,11 @@ if(ETHSDK_BUILD_TESTS)
     target_include_directories(unity PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/unity)
 
     set(ETHSDK_TESTS regs ring intr phy offload device sdk
-                     parser pcap flow live debug dump cases)
+                     parser pcap flow live debug dump cases perf)
     foreach(test_name IN LISTS ETHSDK_TESTS)
         add_executable(test_${test_name} tests/test_${test_name}.c)
         target_link_libraries(test_${test_name} PRIVATE ethanalyzer ethsim
-                              ethsdk ethdump dbglog unity)
+                              ethsdk ethdump dbglog perfsupport unity)
         add_test(NAME ${test_name} COMMAND test_${test_name})
     endforeach()
 
@@ -145,6 +155,10 @@ if(ETHSDK_BUILD_TESTS)
     add_test(NAME analyzer_help COMMAND pcap_analyzer --help)
     add_test(NAME fae_debug_help COMMAND fae_debug --help)
     add_test(NAME fae_debug_smoke COMMAND fae_debug --frames 2 --state)
+    add_test(NAME perf_bench_smoke COMMAND perf_bench --frames 8 --batch 4
+             --mode poll --json)
+    add_test(NAME perf_bench_irq COMMAND perf_bench --frames 16 --batch 4
+             --mode irq --coalesce-pkts 4 --coalesce-us 100 --json)
 endif()
 
 # ---------------------------------------------------------------------------

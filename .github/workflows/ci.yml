@@ -57,3 +57,20 @@ jobs:
         run: cmake -S . -B build -DETHSDK_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build --parallel
       - name: Unit tests under valgrind
         run: ctest --test-dir build -T memcheck --output-on-failure
+
+  perf-harness:
+    name: Python perf harness + matplotlib
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install matplotlib
+        run: python -m pip install --upgrade pip matplotlib
+      - name: Configure and build
+        run: cmake -S . -B build -DETHSDK_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build --parallel
+      - name: Run a short measured matrix
+        run: python tools/perf_harness.py --frames 1024 --repeats 1
+      - name: Verify plots exist
+        run: test -s docs/perf/results.csv && test -s docs/perf/mode_pps.png

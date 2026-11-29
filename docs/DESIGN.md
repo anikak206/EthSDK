@@ -256,6 +256,53 @@ directly to `docs/cases/CASE-0N.md`. The Makefile uses `cmake -E true` after the
 buggy CTest run because `true` is not a built-in command in `cmd.exe`. See
 `docs/DEBUG_GUIDE.md` for the support workflow and real dump excerpts.
 
+## Part 5: measured performance harness (0.5.0)
+
+### `include/perf_stats.h` + `src/perf/stats.c`
+
+Percentiles use the nearest-rank definition (`ceil(count * pct / 100)`, clamped
+to `[1, count]`), so p50 of 512 batch samples is the 256th slowest batch and p99
+is the 507th. The helper copies before `qsort` so callers' sample arrays are
+never mutated. Tests pin exact values for 4- and 5-sample vectors, including
+the out-of-range clamp, instead of relying on a statistics package.
+
+### `include/perf_timer.h` + `src/perf/timer.c`
+
+C11 has no monotonic clock that MinGW actually implements (`timespec_get` is
+absent from this toolchain), so the timer is the one deliberately
+platform-specific file: `QueryPerformanceCounter` on Windows and
+`clock_gettime(CLOCK_MONOTONIC)` elsewhere. It returns a relative nanosecond
+count; only differences are used. Keeping it behind a two-function API means
+`perf_bench` and its tests do not care about the platform.
+
+### `tools/perf_bench.c`
+
+The C backend measures a batch - submit N frames and drain N RX frames - rather
+than a single frame. A batch is the smallest unit that makes coalescing
+observable: with `coalesce_us=100` and `coalesce_pkts=4`, the simulator fires
+after two loopback frames (each frame raises `TX_DONE` and `RX_READY`), so the
+same 4,096 frames produce 4,096 / 2,048 / 512 callbacks depending on the
+threshold. Poll mode never registers an interrupt callback; IRQ mode calls
+`ethsdk_irq_handler` only when `ethsim_irq_pending()` reports a latched ICR.
+`ethsim_tick()` advances *simulated* device time for timer expiry; no wall-clock
+sleep is involved, and that limit is stated in the published results.
+
+Counters are read before and after the measured loop and subtracted, so the
+JSON reports exactly `frames` TX and RX packets. The process emits one JSON
+line with timings, rates and counters; it never guesses a number.
+
+### `tools/perf_harness.py` + `tools/perf_plot.py`
+
+The Python harness discovers the compiled binary, validates every JSON line
+(configuration matches the requested case, packet counters match, error
+counters are zero, IRQ callbacks exist only in IRQ mode), and writes
+`docs/perf/raw_runs.json`, `results.csv` and `results.md`. Medians across
+repeats are computed with the standard library; `matplotlib` is used only for
+the four PNGs and is optional (`--no-plot`). A failed run aborts before any
+artifact is written, so committed results always correspond to successful
+commands. `scripts/perf_run.sh` and the Makefile `perf` target are thin
+wrappers around the same harness.
+
 ### Known environment limitation
 
 The local development machine has MinGW-W64 GCC, whose distribution does not

@@ -1,5 +1,25 @@
 # Release notes
 
+## 0.5.0 (Part 5)
+
+- Added `perfsupport`: nearest-rank percentiles and a monotonic nanosecond
+  clock (`QueryPerformanceCounter` on Windows, `CLOCK_MONOTONIC` elsewhere).
+- Added `perf_bench`, which times batches of loopback TX + RX and services the
+  latched ICR only when the simulator's threshold/timer coalescer fires.
+  Counters are baseline-subtracted so reported TX/RX packets match `frames`.
+- Added `tools/perf_harness.py`: validates every JSON run, sweeps polling vs
+  IRQ, ring sizes 16/32/64, packet thresholds 1/4/16/64 and RSS queues 1/2/4,
+  then writes `docs/perf/raw_runs.json`, `results.csv` and `results.md`.
+- Added `tools/perf_plot.py` (matplotlib, Agg backend) for four PNGs generated
+  from the measured CSV, plus the `scripts/perf_run.sh` Bash wrapper and the
+  `make perf` target.
+- Added `docs/PERFORMANCE.md` with the method, environment, measured table,
+  plots and caveats. No estimated benchmark numbers are published.
+- Added `test_perf` and two `perf_bench` CTests. Normal build: **25/25 passed**.
+  Buggy build: **9/25 failed** (expected), including all five named case tests
+  and `perf_bench_irq` due to the missing W1C ICR acknowledge.
+- Public SDK remains 0.2.0 / ABI 1; the project version is now 0.5.0.
+
 ## 0.4.0 (Part 4)
 
 - Added `dbglog`: level-filtered logging (`ETHSDK_LOG_LEVEL`, `ERROR`..`TRACE`,
