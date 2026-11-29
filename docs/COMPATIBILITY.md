@@ -30,6 +30,9 @@ the internal `sdk_debug.h` and are not exported to customers.
   `src/analyzer/live_linux.c` and `src/perf/timer.c` define
   `_POSIX_C_SOURCE 200809L` at file scope. This was verified with GCC 13/14
   after CI exposed the missing `sigaction`/`clock_gettime` declarations.
+- GCC 14's `-Wuse-after-free` also caught a test helper that called
+  `pcap_open_stream(NULL, fp)` after `fclose(fp)`; the call now happens before
+  the stream is closed, so the test remains valid under `-Werror`.
 
 ## Performance tooling
 

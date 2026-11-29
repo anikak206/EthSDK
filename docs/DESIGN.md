@@ -353,8 +353,11 @@ because strict `-std=c11` hides POSIX declarations. `live_linux.c` needed
 `sigaction`/`sigemptyset` and `timer.c` needed `clock_gettime`/`CLOCK_MONOTONIC`,
 so both now define `_POSIX_C_SOURCE 200809L` *before* any header - in
 `timer.c`, even before its own `perf_timer.h`, which includes `<stdint.h>` and
-would otherwise lock the feature set. MinGW did not expose this class of bug,
-which is exactly why Linux CI is part of the project. `docs/AUTOMATION_GUIDE.md`
+would otherwise lock the feature set. The same rerun surfaced GCC 14's
+`-Wuse-after-free` in `test_pcap.c`, where a defensive NULL-reader call was made
+after `fclose()`; moving it before the close preserves the assertion without
+silencing the warning. MinGW did not expose either class of bug, which is
+exactly why Linux CI is part of the project. `docs/AUTOMATION_GUIDE.md`
 records the observed commands and outputs; README, DEBUG_GUIDE, COMPATIBILITY
 and RELEASE_NOTES link to it. The project version is 0.6.0 while the public SDK
 remains 0.2.0 / ABI 1, matching the additive-only rule used since Part 2.

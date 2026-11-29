@@ -161,10 +161,12 @@ static void test_header_errors(void)
     rewind(fp);
     TEST_ASSERT_EQUAL_INT(-1, pcap_open_stream(&reader, fp));
     TEST_ASSERT_EQUAL_STRING("short pcap global header", pcap_last_error(&reader));
+    /* NULL reader must be rejected while fp is still open; GCC 14 correctly
+     * diagnoses a use-after-free if this call is made after fclose(). */
+    TEST_ASSERT_EQUAL_INT(-1, pcap_open_stream(NULL, fp));
     (void)fclose(fp);
 
     TEST_ASSERT_EQUAL_STRING("no error", pcap_last_error(NULL));
-    TEST_ASSERT_EQUAL_INT(-1, pcap_open_stream(NULL, fp));
     TEST_ASSERT_EQUAL_INT(-1, pcap_open(&reader, "does-not-exist.pcap"));
 }
 
