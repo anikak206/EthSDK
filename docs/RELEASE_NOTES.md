@@ -17,6 +17,10 @@
   `artifacts/`.
 - Added an `automation` CI job that runs the three scripts on Ubuntu and checks
   the bundle manifest/checksums.
+- Fixed the Linux strict-C11 build: `_POSIX_C_SOURCE 200809L` is now defined
+  before any header in `live_linux.c` and `timer.c`, exposing `sigaction`,
+  `sigemptyset`, `clock_gettime` and `CLOCK_MONOTONIC` under `-std=c11 -Werror`.
+  The missing declarations were reproduced with GCC 13/14 and corrected.
 - Verified locally with MSYS2 Bash: bring-up **25/25 passed**, compatibility
   check **PASS**, support bundle created and checksummed. Public SDK remains
   0.2.0 / ABI 1; the project version is now 0.6.0.

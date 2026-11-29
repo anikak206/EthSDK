@@ -25,6 +25,11 @@ the internal `sdk_debug.h` and are not exported to customers.
 - MinGW-W64 in this environment does not ship ASan/UBSan runtimes, and valgrind
   is not installed locally; `make san` / `make valgrind` therefore rely on the
   CI jobs. This is a toolchain limitation, not a disabled test.
+- `CMAKE_C_EXTENSIONS OFF` means GCC sees `-std=c11`, so POSIX declarations are
+  hidden unless a feature macro is set before the first system header. Both
+  `src/analyzer/live_linux.c` and `src/perf/timer.c` define
+  `_POSIX_C_SOURCE 200809L` at file scope. This was verified with GCC 13/14
+  after CI exposed the missing `sigaction`/`clock_gettime` declarations.
 
 ## Performance tooling
 

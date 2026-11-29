@@ -2,6 +2,14 @@
  * clock_gettime(CLOCK_MONOTONIC) elsewhere. C11 has no monotonic clock that
  * MinGW implements, so this is the one deliberately platform-specific file in
  * the benchmark layer. */
+
+/* POSIX feature macros must be defined before ANY system header. Including
+ * perf_timer.h first would pull in <stdint.h> and lock the feature set, hiding
+ * clock_gettime/CLOCK_MONOTONIC under strict -std=c11 on glibc. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "perf_timer.h"
 
 #if defined(_WIN32)
@@ -34,9 +42,6 @@ uint64_t perf_now_ns(void)
            (remainder * UINT64_C(1000000000)) / (uint64_t)frequency;
 }
 #else
-#ifndef _POSIX_C_SOURCE
-#define _POSIX_C_SOURCE 200809L
-#endif
 #include <time.h>
 
 uint64_t perf_now_ns(void)

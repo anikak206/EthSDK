@@ -4,6 +4,14 @@
  * Windows (MinGW) too; there live_capture_available() simply reports false and
  * the CLI tells the user to use a pcap file instead.
  */
+
+/* sigaction/sigemptyset are POSIX, not ISO C. Define the feature macro before
+ * live_capture.h (and therefore before any glibc header) so strict -std=c11
+ * builds on Linux can see them. */
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "live_capture.h"
 
 #define LIVE_CAPTURE_BUFFER 2048u
