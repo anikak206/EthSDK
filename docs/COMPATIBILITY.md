@@ -33,6 +33,21 @@ the internal `sdk_debug.h` and are not exported to customers.
 - GCC 14's `-Wuse-after-free` also caught a test helper that called
   `pcap_open_stream(NULL, fp)` after `fclose(fp)`; the call now happens before
   the stream is closed, so the test remains valid under `-Werror`.
+- The ASan job preloads the compiler's `libasan.so` for `py_ctypes`: CPython is
+  not instrumented, so without the preload the instrumented shared library is
+  rejected with "ASan runtime does not come first". Leak detection is disabled
+  for that single test to avoid reporting CPython's interpreter teardown.
+- `include(CTest)` generates the standard Dart configuration, but CI does not
+  rely on `ctest -T memcheck`: that mode still reported `MemoryCheckCommand not
+  set` on the runner. The valgrind job invokes valgrind directly with
+  `--leak-check=full --show-leak-kinds=definite --errors-for-leak-kinds=definite
+  --error-exitcode=99` on every C/C++ test binary and app. Python-based tests are
+  excluded from memcheck and remain covered by the normal build-test job.
+- The first real valgrind report was a test-fixture bug, not a library bug:
+  `tests/test_parser.c` left IPv4 TOS/ID/flags and TCP option bytes
+  uninitialised in stack buffers, which were then folded into checksums and
+  read as `ip_id`. The fixture builders now `memset` the headers before writing
+  named fields; all 21 checked binaries report zero errors.
 
 ## Performance tooling
 

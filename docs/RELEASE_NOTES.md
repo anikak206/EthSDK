@@ -23,6 +23,19 @@
   The missing declarations were reproduced with GCC 13/14 and corrected.
 - Fixed a GCC 14 `-Wuse-after-free` diagnostic in `tests/test_pcap.c`: the
   NULL-reader check now runs while the temporary stream is still open.
+- Fixed the two remaining CI gates. The ASan job now preloads the compiler's
+  `libasan.so` for the Python ctypes test (with leak checking off for CPython's
+  teardown), instead of failing with "ASan runtime does not come first". The
+  valgrind job now invokes valgrind directly on every C/C++ test binary and app
+  with `--error-exitcode=99` instead of relying on `ctest -T memcheck`, whose
+  `MemoryCheckCommand` discovery failed on the runner. Python-based tests are
+  excluded from memcheck because CPython's allocator noise is not SDK code; they
+  still run in the normal job.
+- Valgrind then found 42 uses of uninitialised IPv4/TCP header bytes in
+  `tests/test_parser.c`: the fixture builders wrote individual fields into a
+  stack buffer without clearing TOS/ID/flags or TCP option bytes. Both builders
+  now zero the headers first, and all 21 memcheck-checked binaries report zero
+  errors.
 - Verified locally with MSYS2 Bash: bring-up **25/25 passed**, compatibility
   check **PASS**, support bundle created and checksummed. Public SDK remains
   0.2.0 / ABI 1; the project version is now 0.6.0.

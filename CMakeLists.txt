@@ -20,6 +20,11 @@ option(ETHSDK_BUILD_CPP_DEMO "Build the single C++ RAII demo" ON)
 option(ETHSDK_ENABLE_SANITIZERS "Build with ASan + UBSan" OFF)
 option(ETHSDK_INJECT_BUGS "Compile the five deliberate customer bugs (Part 4)" OFF)
 
+# Generate the standard CTest/Dart configuration. The valgrind job invokes
+# valgrind directly instead of `ctest -T memcheck`, which depends on a resolved
+# MemoryCheckCommand path that is not portable across CI runners.
+include(CTest)
+
 if(ETHSDK_ENABLE_SANITIZERS)
     include(CheckCSourceCompiles)
     set(CMAKE_REQUIRED_FLAGS "-fsanitize=address,undefined")
@@ -145,6 +150,43 @@ if(ETHSDK_BUILD_TESTS)
                  ${CMAKE_CURRENT_SOURCE_DIR}/bindings/python/ethsdk_ctypes.py)
         set_tests_properties(py_ctypes PROPERTIES
             ENVIRONMENT "ETHSDK_LIB=$<TARGET_FILE:ethsdk_shared>")
+
+        if(ETHSDK_ENABLE_SANITIZERS)
+            # Python itself is not instrumented, so loading the ASan-instrumented
+            # shared library fails with "ASan runtime does not come first" unless
+            # the runtime is preloaded. Leak checks are disabled for this one
+            # test because CPython's interpreter teardown is outside this SDK.
+            execute_process(
+                COMMAND ${CMAKE_C_COMPILER} -print-file-name=libasan.so
+                OUTPUT_VARIABLE _ethsdk_asan_hint
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+            # GCC reports a linker script named libasan.so; LD_PRELOAD needs the
+            # versioned ELF object next to it (libasan.so.N).
+            get_filename_component(_ethsdk_asan_dir "${_ethsdk_asan_hint}" DIRECTORY)
+            if(_ethsdk_asan_dir)
+                file(GLOB _ethsdk_asan_candidates "${_ethsdk_asan_dir}/libasan.so.*")
+            endif()
+            if(_ethsdk_asan_candidates)
+                list(GET _ethsdk_asan_candidates 0 ETHSDK_ASAN_RUNTIME)
+            elseif(EXISTS "${_ethsdk_asan_hint}")
+                set(ETHSDK_ASAN_RUNTIME "${_ethsdk_asan_hint}")
+            else()
+                execute_process(
+                    COMMAND ${CMAKE_C_COMPILER} -print-file-name=libclang_rt.asan-x86_64.so
+                    OUTPUT_VARIABLE ETHSDK_ASAN_RUNTIME
+                    OUTPUT_STRIP_TRAILING_WHITESPACE
+                    ERROR_QUIET)
+            endif()
+            if(EXISTS "${ETHSDK_ASAN_RUNTIME}")
+                set_tests_properties(py_ctypes PROPERTIES ENVIRONMENT
+                    "ETHSDK_LIB=$<TARGET_FILE:ethsdk_shared>;LD_PRELOAD=${ETHSDK_ASAN_RUNTIME};ASAN_OPTIONS=detect_leaks=0:halt_on_error=1")
+            else()
+                message(WARNING
+                    "ASan runtime not found; py_ctypes cannot run in this sanitizer build")
+                set_tests_properties(py_ctypes PROPERTIES DISABLED TRUE)
+            endif()
+        endif()
 
         add_test(NAME sample_pcap COMMAND ${Python3_EXECUTABLE}
                  ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_sample_pcap.py

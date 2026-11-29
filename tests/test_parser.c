@@ -23,6 +23,10 @@ static void put_ip(uint8_t *p, uint8_t a, uint8_t b, uint8_t c, uint8_t d)
 
 static void finish_ip(uint8_t *ip, uint16_t total_len, uint8_t proto)
 {
+    /* The stack frame is not zero-initialised. Clear the whole IPv4 header so
+     * TOS, ID and flags/fragment bytes cannot leak uninitialised data into the
+     * checksum or into packet_parse()'s ip_id field. */
+    memset(ip, 0, 20u);
     ip[0] = 0x45u;
     ethsim_write_be16(ip + 2u, total_len);
     ip[8] = 64u;
@@ -66,6 +70,9 @@ static size_t build_tcp_options(uint8_t *frame)
 
     memcpy(frame, eth_ip, sizeof(eth_ip));
     finish_ip(ip, 47u, 6u);
+    /* The 24-byte TCP header includes urgent-pointer and option bytes that the
+     * L4 checksum still covers; start from a defined value. */
+    memset(tcp, 0, 27u);
     ethsim_write_be16(tcp, 1234u);
     ethsim_write_be16(tcp + 2u, 80u);
     ethsim_write_be32(tcp + 4u, 0x11223344u);

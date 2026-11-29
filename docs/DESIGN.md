@@ -361,3 +361,24 @@ exactly why Linux CI is part of the project. `docs/AUTOMATION_GUIDE.md`
 records the observed commands and outputs; README, DEBUG_GUIDE, COMPATIBILITY
 and RELEASE_NOTES link to it. The project version is 0.6.0 while the public SDK
 remains 0.2.0 / ABI 1, matching the additive-only rule used since Part 2.
+
+With the build green, two runtime gates still failed and their logs made the
+causes explicit. `py_ctypes` failed under ASan because Python is not
+instrumented and ASan refuses to load second; CMake now discovers the versioned
+`libasan.so.N` with `-print-file-name`, preloads it for that one test, and turns
+off leak checking there so CPython teardown is not reported as an SDK leak. The
+valgrind job first failed because `enable_testing()` alone does not generate
+`DartConfiguration.tcl`; adding `include(CTest)` fixed that, but `ctest -T
+memcheck` still reported `MemoryCheckCommand not set` because command discovery
+is runner-dependent. The job therefore invokes valgrind directly on every C/C++
+binary with `--error-exitcode=99`, which makes definite leaks fail the step
+without relying on that discovery. Python-based tests are excluded from memcheck
+because their allocator noise belongs to the interpreter; the normal job still
+runs them. These are CI harness fixes, not changes to the public SDK.
+
+Once valgrind actually ran, it found a genuine test-fixture defect: the parser
+tests built IPv4 and TCP headers field by field in uninitialised stack buffers,
+so checksum calculation and the parser's `ip_id` read touched undefined bytes
+(42 errors across 19 contexts). The builders now clear the whole header before
+writing named fields, which preserves every assertion and makes the fixtures
+deterministic under memcheck. The library code itself needed no change.

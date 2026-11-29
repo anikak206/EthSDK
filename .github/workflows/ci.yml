@@ -56,7 +56,29 @@ jobs:
       - name: Configure and build
         run: cmake -S . -B build -DETHSDK_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build build --parallel
       - name: Unit tests under valgrind
-        run: ctest --test-dir build -T memcheck --output-on-failure
+        # ctest -T memcheck needs a resolved MemoryCheckCommand on every runner;
+        # invoking valgrind directly is deterministic. Python-based tests are
+        # excluded because CPython's allocator noise is not this SDK's code;
+        # they still run in the normal build-test job.
+        run: |
+          failed=0
+          for exe in build/test_* build/eth_l2_echo build/eth_irq_counter \
+                     build/pcap_analyzer build/fae_debug build/perf_bench \
+                     build/cpp_raii_demo; do
+            args=()
+            case "$exe" in
+              *eth_l2_echo)    args=(--frames 3 --size 64) ;;
+              *eth_irq_counter) args=(--frames 6 --coalesce-pkts 2 --coalesce-us 1000) ;;
+              *fae_debug)      args=(--frames 2 --state) ;;
+              *perf_bench)     args=(--frames 8 --batch 4 --mode poll --json) ;;
+              *pcap_analyzer)  args=(--help) ;;
+            esac
+            echo "== valgrind $exe ${args[*]}"
+            valgrind --tool=memcheck --leak-check=full \
+              --show-leak-kinds=definite --errors-for-leak-kinds=definite \
+              --error-exitcode=99 "$exe" "${args[@]}" || failed=1
+          done
+          exit "$failed"
 
   perf-harness:
     name: Python perf harness + matplotlib
